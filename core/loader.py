@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from typing import Optional
 import pandas as pd
-import io
 
 @dataclass
 class LoadResult:
@@ -20,7 +19,6 @@ def load_uploaded_file(uploaded_file) -> LoadResult:
 
     try:
         if lower.endswith(".csv"):
-            # Try UTF-8 first, fall back to latin-1 for weird encodings
             try:
                 df = pd.read_csv(uploaded_file)
             except UnicodeDecodeError:
@@ -28,12 +26,12 @@ def load_uploaded_file(uploaded_file) -> LoadResult:
                 df = pd.read_csv(uploaded_file, encoding="latin-1")
         elif lower.endswith(".xlsx"):
             df = pd.read_excel(uploaded_file, engine="openpyxl")
-	elif lower.endswith(".xls"):
-	    df = pd.read_excel(uploaded_file, engine="xlrd")
+        elif lower.endswith(".xls"):
+            df = pd.read_excel(uploaded_file, engine="xlrd")
         else:
             return LoadResult(
                 df=None,
-                error=f"Unsupported file type: '{filename}'. Please upload a .csv or .xlsx file.",
+                error=f"Unsupported file type: '{filename}'. Please upload a .csv, .xlsx, or .xls file.",
                 filename=filename,
                 source="upload"
             )
