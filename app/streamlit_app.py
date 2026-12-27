@@ -8,16 +8,16 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from core.loader import load_uploaded_file, load_sample_titanic
+from core.loader import load_uploaded_file, load_sample_titanic, get_excel_sheet_names
 from core.profiling import profile_dataset
 from core.diagnostics.missing import analyze_missing_data
 from core.diagnostics.duplicates import analyze_duplicates
 from core.diagnostics.outliers import analyze_outliers
 from core.diagnostics.imbalance import analyze_imbalance
 from core.diagnostics.relationships import analyze_relationships
-from core.scoring import calculate_health_score
-from core.diagnostics.leakage import analyze_leakage
 from core.diagnostics.associations import analyze_categorical_associations
+from core.diagnostics.leakage import analyze_leakage
+from core.scoring import calculate_health_score
 from core.consultant.context_builder import build_diagnostic_context
 from core.consultant.llm import ask_consultant
 
@@ -34,14 +34,18 @@ with st.sidebar:
     if "source" not in st.session_state:
         st.session_state.source = "sample"
 
+    selected_sheet = None
     if uploaded_file is not None:
         st.session_state.source = "upload"
+        sheet_names = get_excel_sheet_names(uploaded_file)
+        if len(sheet_names) > 1:
+            selected_sheet = st.selectbox("Select Excel sheet", options=sheet_names, index=0)
     elif use_sample:
         st.session_state.source = "sample"
 
 # --- LOAD DATA ---
 if st.session_state.source == "upload" and uploaded_file is not None:
-    result = load_uploaded_file(uploaded_file)
+    result = load_uploaded_file(uploaded_file, sheet_name=selected_sheet)
 else:
     result = load_sample_titanic()
 
@@ -50,7 +54,12 @@ if result.error:
     st.stop()
 
 df = result.df
-st.success(f"Loaded **{result.filename}** — {df.shape[0]} rows × {df.shape[1]} columns")
+sheet_note = (
+    f" (sheet: `{result.selected_sheet}`, header row: {result.detected_header_row + 1})"
+    if result.selected_sheet
+    else ""
+)
+st.success(f"Loaded **{result.filename}**{sheet_note} — {df.shape[0]} rows × {df.shape[1]} columns")
 
 # Run profiler ONCE here so all tabs can access it safely
 report = profile_dataset(df)
@@ -167,7 +176,6 @@ with tab_quality:
     st.divider()
 
     st.subheader("Leakage Risk Flags")
-    # Use the auto-detected target from imbalance analysis (if any)
     target_for_leakage = imb.target_column if imb.target_column is not None else None
     leak = analyze_leakage(df, target_column=target_for_leakage)
 
@@ -246,39 +254,31 @@ with tab_consultant:
     st.subheader("AI Dataset Consultant")
     st.caption("Ask questions about this dataset. Answers are grounded in the diagnostics computed above.")
 
-    # Build context once per rerun
     with st.spinner("Building diagnostic context..."):
         diagnostic_context = build_diagnostic_context(df)
 
-    # Show a collapsible preview of the context (so you can verify what the LLM sees)
     with st.expander("View diagnostic context sent to the AI"):
         st.code(diagnostic_context, language="text")
 
-    # Initialize chat history
     if "chat_history" not in st.session_state:
         st.session_state.chat_history = []
 
-    # Display previous messages
     for msg in st.session_state.chat_history:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    # Chat input
     user_question = st.chat_input("Ask about this dataset...")
 
     if user_question:
-        # Show user message
         st.session_state.chat_history.append({"role": "user", "content": user_question})
         with st.chat_message("user"):
             st.markdown(user_question)
 
-        # Get API key from secrets
         try:
             api_key = st.secrets["GEMINI_API_KEY"]
         except Exception:
             api_key = ""
 
-        # Get answer
         with st.chat_message("assistant"):
             with st.spinner("Consulting DataSage..."):
                 answer = ask_consultant(user_question, diagnostic_context, api_key)
