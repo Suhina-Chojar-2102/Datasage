@@ -28,6 +28,8 @@ def load_uploaded_file(uploaded_file) -> LoadResult:
                 df = pd.read_csv(uploaded_file, encoding="latin-1")
         elif lower.endswith(".xlsx"):
             df = pd.read_excel(uploaded_file, engine="openpyxl")
+	elif lower.endswith(".xls"):
+	    df = pd.read_excel(uploaded_file, engine="xlrd")
         else:
             return LoadResult(
                 df=None,

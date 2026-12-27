@@ -28,7 +28,7 @@ st.caption("Diagnose your data before it damages your model.")
 # --- SIDEBAR: Data Source ---
 with st.sidebar:
     st.header("Data Source")
-    uploaded_file = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx"])
+    uploaded_file = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx", "xls"])
     use_sample = st.button("Use Titanic sample dataset")
 
     if "source" not in st.session_state:
